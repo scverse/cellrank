@@ -2155,6 +2155,39 @@ class TestLogOdds:
             seed=42,
         )
 
+    @pytest.mark.parametrize("key", ["continuous_obs", "gene"])
+    @pytest.mark.parametrize("constant", [False, True])
+    def test_log_odds_continuous_colors(self, key, constant):
+        values = np.array([0.0, 2.0, np.nan, 1.0, 3.0, 10.0])
+        if constant:
+            values[[0, 1, 3, 4]] = 2
+        adata = AnnData(values[:, None])
+        adata.var_names = ["gene"]
+        adata.obs["continuous_obs"] = values
+        adata.obs["time"] = pd.Categorical([0, 0, 0, 1, 1, 1], ordered=True)
+        probabilities = np.array([0.2, 0.3, 0.4, 0.5, 0.6, 1.0])
+        adata.obsm[Key.obsm.fate_probs(False)] = Lineage(
+            np.column_stack([probabilities, 1 - probabilities]), names=["A", "B"]
+        )
+
+        ax = cr.pl.log_odds(adata, "A", "B", "time", keys=key, jitter=False, alpha=1, show=False)
+        try:
+            scatter = [collection for collection in _log_odds_scatter(ax) if len(collection.get_offsets())]
+            offsets = np.concatenate([collection.get_offsets() for collection in scatter])
+            colors = np.concatenate([collection.get_facecolors() for collection in scatter])
+            np.testing.assert_array_equal(offsets[:, 0], [0, 0, 0, 1, 1])
+            colorbar = ax.child_axes[0]
+            vmin, vmax = colorbar.get_ylim()
+            if constant:
+                assert vmin < 2 < vmax
+            else:
+                np.testing.assert_allclose([vmin, vmax], [0, 3])
+            cmap = plt.get_cmap("viridis").with_extremes(bad="grey")
+            expected = cmap(mcolors.Normalize(vmin, vmax)(values[:5]))
+            np.testing.assert_allclose(colors, expected, atol=1 / 255)
+        finally:
+            plt.close(ax.figure)
+
     # --- parameter plumbing: assert on the returned Axes, not on pixels ---
     def test_log_odds_size(self, adata_gpcca_fwd):
         adata, _ = adata_gpcca_fwd
@@ -2201,8 +2234,6 @@ class TestLogOdds:
         assert all(isinstance(ax, plt.Axes) for ax in axes)
 
     # --- behaviour coverage: assert the call runs and draws content ---
-    # `cmap` is here, not in introspection: under the default colouring it does not recolour the
-    # log-odds scatter (the points stay on the lineage colourmap), so there is nothing to assert.
     @pytest.mark.parametrize(
         "call",
         [
