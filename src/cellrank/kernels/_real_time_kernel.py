@@ -566,7 +566,7 @@ class RealTimeKernel(UnidirectionalKernel):
 
         for key, coupling in couplings.items():
             tmat = coupling.X
-            zeros_mask = np.flatnonzero(np.asarray(tmat.sum(1)).ravel() == 0)
+            zeros_mask = np.flatnonzero(np.asarray(tmat.sum(axis=1)) == 0)
             if len(zeros_mask):
                 logger.warning(
                     "Coupling at `%s` contains `%s` empty row(s), e.g., due to "
