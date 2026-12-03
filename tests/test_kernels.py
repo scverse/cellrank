@@ -1235,7 +1235,7 @@ class TestRealTimeKernel:
 
     @pytest.mark.parametrize("threshold", [None, 80])
     def test_empty_first_row_uses_uniform(self, threshold: float | None, caplog):
-        rng = np.random.default_rng(0)
+        rng = np.random.default_rng()
         adata = AnnData(rng.normal(size=(6, 4)))
         adata.obs["day"] = pd.Categorical([0, 0, 0, 1, 1, 1])
 
