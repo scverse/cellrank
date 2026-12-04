@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 from anndata import AnnData, read_h5ad, read_zarr
 from matplotlib import colors
+from scipy.stats import entropy
 
 from cellrank import Lineage
 from cellrank._utils._colors import _compute_mean_color, _create_categorical_colors
@@ -1047,6 +1048,14 @@ class TestPriming:
         assert np.sum(np.isnan(deg)) == 0
         assert np.min(deg) == 0.0
         assert np.max(deg) == 1.0
+
+    def test_priming_degree_kl_zero_probabilities(self):
+        # the last 3 cells are in terminal states, i.e., their fate probabilities contain exact zeros
+        probs = np.array([[0.2, 0.3, 0.5], [0.9, 0.05, 0.05], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        deg = Lineage(probs, names=["a", "b", "c"]).priming_degree("kl_divergence", early_cells=[0])
+
+        kl = entropy(probs, probs[0], axis=1)
+        np.testing.assert_allclose(deg, kl / kl.max(), atol=1e-12)
 
     def test_early_cells_empty(self, lineage: Lineage):
         mask = np.zeros(shape=(len(lineage),), dtype=bool)
