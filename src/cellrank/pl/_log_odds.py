@@ -1,4 +1,3 @@
-import copy
 import logging
 import pathlib
 from collections.abc import Iterable, Sequence
@@ -122,16 +121,24 @@ def log_odds(
             ax.set_xticks(np.arange(0, n_cats, step))
             ax.set_xticklabels(df[time_key].cat.categories[::step])
 
-    def cont_palette(values: np.ndarray) -> tuple[list[str], ScalarMappable]:
-        cm = copy.copy(plt.get_cmap(cmap))
-        cm.set_bad("grey")
-        sm = ScalarMappable(cmap=cm, norm=Normalize(vmin=np.nanmin(values), vmax=np.nanmax(values)))
-        return [to_hex(v) for v in (sm.to_rgba(values))], sm
+    def continuous_hue(ax: Axes, values: np.ndarray) -> tuple[pd.Series, dict[str, str]]:
+        values = np.ma.masked_invalid(values)
+        norm = Normalize()
+        norm.autoscale_None(values.compressed())
+        cm = plt.get_cmap(cmap).with_extremes(bad="grey")
+        sm = ScalarMappable(cmap=cm, norm=norm)
+        cax = ax.inset_axes([1.02, 0, 0.025, 1], transform=ax.transAxes)
+        # The colorbar can expand the normalization range for a constant value.
+        fig.colorbar(sm, ax=ax, cax=cax)
+        # Use the mapped colors as hue levels so missing values still have a color.
+        colors = [to_hex(rgba) for rgba in sm.to_rgba(values)]
+        return pd.Series(colors, index=df.index, dtype=str), {color: color for color in colors}
 
     def get_data(
+        ax: Axes,
         key: str,
         thresh: float | None = None,
-    ) -> tuple[str | None, np.ndarray | None, np.ndarray | None, ScalarMappable]:
+    ) -> tuple[str | pd.Series | None, dict[Any, str] | None, np.ndarray | None]:
         try:
             _, palette = _get_categorical_colors(adata, key)
             df[key] = adata.obs[key].values[mask]
@@ -144,29 +151,26 @@ def log_odds(
                 pass
             # otherwise seaborn plots all
             palette = {k: palette[k] for k in df[key].unique()}
-            hue, thresh_mask, sm = key, None, None
+            hue, thresh_mask = key, None
         except TypeError:
             # not a categorical
-            palette, hue, thresh_mask, sm = (
-                cont_palette(adata.obs[key].values[mask])[0],
-                None,
-                None,
-                None,
-            )
+            values = adata.obs[key].to_numpy(dtype=float, na_value=np.nan)
+            hue, palette = continuous_hue(ax, values[mask])
+            thresh_mask = None
         except KeyError:
             # unable to find data in `adata.obs`, try res
             try:
                 values = adata.raw[A.X[:, key]] if use_raw else adata[A.layers[layer][:, key]]
                 if thresh is None:
-                    palette, sm = cont_palette(values)
-                    hue, thresh_mask = None, None
+                    hue, palette = continuous_hue(ax, values[mask])
+                    thresh_mask = None
                 else:
                     thresh_mask = values[mask] > thresh
-                    hue, palette, sm = None, None, None
+                    hue, palette = None, None
             except KeyError as e:
                 raise e from None
 
-        return hue, palette, thresh_mask, sm
+        return hue, palette, thresh_mask
 
     np.random.seed(seed)  # noqa: NPY002
     _ = kwargs.pop("orient", None)
@@ -249,20 +253,20 @@ def log_odds(
 
     i = 0
     for i, (key, ax, thresh) in enumerate(zip(keys, axes, threshold)):
-        hue, palette, thresh_mask, sm = get_data(key, thresh)
+        hue, palette, thresh_mask = get_data(ax, key, thresh)
+        continuous = isinstance(hue, pd.Series)
         show_ylabel = i % ncols == 0
 
         if hue is None:
             hue = time_key
             legend = kwargs.get("legend", False)
+        elif continuous:
+            legend = False
         else:
             legend = kwargs.get("legend", "auto")
 
         if palette is None:
             palette = "dark:black"
-        elif isinstance(palette, list):
-            n_levels = df[hue].nunique()
-            palette = palette[:n_levels]
 
         ax = sns.stripplot(
             x=time_key,
@@ -294,10 +298,7 @@ def log_odds(
                 **kwargs,
             )
             key = rf"${key} > {thresh}$"
-        if sm is not None:
-            cax = ax.inset_axes([1.02, 0, 0.025, 1], transform=ax.transAxes)
-            fig.colorbar(sm, ax=ax, cax=cax)
-        else:
+        if not continuous:
             if legend_loc in (None, "none"):
                 legend = ax.get_legend()
                 if legend is not None:
