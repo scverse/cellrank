@@ -566,8 +566,8 @@ class RealTimeKernel(UnidirectionalKernel):
 
         for key, coupling in couplings.items():
             tmat = coupling.X
-            zeros_mask = np.where(np.asarray(tmat.sum(1)).squeeze() == 0)[0]
-            if np.any(zeros_mask):
+            zeros_mask = np.flatnonzero(np.asarray(tmat.sum(axis=1)) == 0)
+            if zeros_mask.size > 0:
                 logger.warning(
                     "Coupling at `%s` contains `%s` empty row(s), e.g., due to "
                     "unbalancedness or 0s in the source marginals. Using uniform distribution",

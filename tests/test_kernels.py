@@ -1233,6 +1233,24 @@ class TestRealTimeKernel:
         assert (tmk.transition_matrix != old).nnz > 0
         assert tmk.params["conn_weight"] == 0.5
 
+    @pytest.mark.parametrize("threshold", [None, 80])
+    def test_empty_first_row_uses_uniform(self, threshold: float | None, caplog):
+        rng = np.random.default_rng()
+        adata = AnnData(rng.normal(size=(6, 4)))
+        adata.obs["day"] = pd.Categorical([0, 0, 0, 1, 1, 1])
+
+        first_row = [0.0, 0.0, 0.0] if threshold is None else [0.01, 0.01, 0.01]
+        coupling = np.array([first_row, [0.5, 0.5, 0.0], [0.0, 0.4, 0.6]])
+
+        tmk = RealTimeKernel(adata, time_key="day", couplings={(0, 1): coupling})
+        with caplog.at_level("WARNING", logger="cellrank.kernels._real_time_kernel"):
+            tmk = tmk.compute_transition_matrix(threshold=threshold, self_transitions="diagonal")
+
+        tmat = tmk.transition_matrix.toarray()
+        np.testing.assert_allclose(tmat.sum(1), 1.0, rtol=1e-6, atol=1e-6)
+        np.testing.assert_allclose(tmat[0, 3:], np.full(3, 1.0 / 3.0))
+        assert "contains `1` empty row(s)" in caplog.text
+
     @pytest.mark.parametrize(
         ("problem", "sparse_mode", "policy"),
         [
