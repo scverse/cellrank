@@ -155,11 +155,12 @@ def reprogramming_morris(
 ) -> AnnData:  # pragma: no cover
     """Reprogramming of mouse embryonic fibroblasts to induced endoderm progenitors from :cite:`morris:18`.
 
-    sc-RNA-seq dataset comprising `104 887` cell recorded using 10X Chromium and Drop-seq :cite:`macosko:15`
+    sc-RNA-seq dataset comprising `104 679` cell recorded using 10X Chromium and Drop-seq :cite:`macosko:15`
     at 8 time points spanning days 0-28 past reprogramming initiation.
 
     Contains raw spliced and unspliced count data, low-dimensional embedding coordinates as well as clonal information
-    from CellTagging :cite:`morris:18`. Moreover, it contains the following :attr:`~anndata.AnnData.obs` annotations:
+    from CellTagging :cite:`morris:18`. Moreover, it contains the following :attr:`~anndata.AnnData.obs` annotations,
+    each of them missing for some cells:
 
     - ``'reprogramming_day'`` - time-point information.
     - ``'reprogramming'`` - whether this clone is enriched for cells from successfully reprogrammed populations.
@@ -172,7 +173,7 @@ def reprogramming_morris(
     subset
         Whether to return the full object or just a subset. Can be one of:
 
-        - ``{s.FULL!r}`` - return the complete dataset containing `104 887` cells.
+        - ``{s.FULL!r}`` - return the complete dataset containing `104 679` cells.
         - ``{s.K85!r}`` - return the subset as described in :cite:`morris:18` Fig. 1, containing `85 010` cells.
         - ``{s.K48!r}`` - return the subset as described in :cite:`morris:18` Fig. 3, containing `48 515` cells.
     kwargs
