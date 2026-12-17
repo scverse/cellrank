@@ -83,7 +83,7 @@ running tests and building docs.
 To initialize a virtual environment in the `.venv` directory, simply run
 
 ```bash
-uv sync --all-extras
+uv sync
 ```
 
 The `.venv` directory is typically automatically discovered by IDEs such as VS Code.
