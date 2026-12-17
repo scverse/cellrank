@@ -28,3 +28,5 @@ jobs:
         run: uv build
       - name: Check package
         run: uvx twine check --strict dist/*.whl
+      - name: Check that uv resolves the project without building PETSc
+        run: timeout 60 uv lock # seconds without the build, minutes with it

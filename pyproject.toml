@@ -142,6 +142,14 @@ environments.krylov = [ "krylov", "test" ]
 [tool.uv]
 # Include test deps in `uv sync` so local dev has them (e.g. adjusttext, pytest)
 default-groups = [ "dev", "test" ]
+# PETSc and SLEPc ship sdists only, and reading the metadata of `petsc4py` from one builds PETSc. uv locks all extras,
+# so without static metadata `uv sync` and `uv run` fail wherever PETSc does not build, with or without `petsc`.
+dependency-metadata = [
+  { name = "petsc", requires-dist = [] },
+  { name = "petsc4py", requires-dist = [ "numpy", "petsc" ] },
+  { name = "slepc", requires-dist = [ "petsc" ] },
+  { name = "slepc4py", requires-dist = [ "numpy", "petsc4py", "slepc" ] },
+]
 
 [tool.ruff]
 line-length = 120
