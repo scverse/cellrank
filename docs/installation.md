@@ -112,6 +112,9 @@ Before starting Python, restrict UCX to shared memory and TCP:
 export UCX_TLS=self,sm,tcp
 ```
 
+The same setting helps if Python exits with `Fatal error in internal_Init_thread`
+and `uct_iface_open(...) failed`, as on some Azure machines.
+
 Alternatively, use the serial pip build above (`--with-mpi=0`), which does not
 use MPI at all, or pass `use_petsc=False`.
 
