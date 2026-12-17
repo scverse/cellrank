@@ -23,6 +23,7 @@ from cellrank._utils._key import Key
 from cellrank.estimators import CFLARE, GPCCA
 from cellrank.kernels import ConnectivityKernel, PseudotimeKernel, VelocityKernel
 from cellrank.models import GAMR, Gene, Obs, Obsm
+from cellrank.pl._utils import BulkRes, _filter_models
 from tests._helpers import (
     assert_image_sizes_close,
     create_failed_model,
@@ -1296,6 +1297,18 @@ class TestGeneTrend:
                 assert isinstance(reused[gene][ln], cr.models.FittedModel)
                 np.testing.assert_array_equal(reused[gene][ln].x_test, models[gene][ln].x_test)
                 np.testing.assert_array_equal(reused[gene][ln].y_test, models[gene][ln].y_test)
+
+    @pytest.mark.parametrize("return_models", [False, True])
+    def test_failed_models_warning(self, adata_cflare: AnnData, caplog, return_models: bool):
+        failed, fitted = create_failed_model(adata_cflare), create_model(adata_cflare)
+        if not return_models:
+            failed, fitted = BulkRes(None, None), BulkRes(np.arange(2), np.arange(2))
+
+        with caplog.at_level("WARNING", logger="cellrank.pl._utils"):
+            _filter_models({"gene": {"0": failed, "1": fitted}}, return_models=return_models)
+
+        assert "Unable to fit `1` models." in caplog.text
+        assert ("`return_models=True`" in caplog.text) == (not return_models)
 
     def test_return_models_with_failures(self, adata_cflare: AnnData):
         fm = create_failed_model(adata_cflare)

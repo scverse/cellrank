@@ -17,7 +17,7 @@ _PETSC_ERROR_MSG_SHOWN = False
 _PETSC_ERROR_MSG = (
     "Unable to import petsc4py. "
     "For installation, please refer to: https://petsc4py.readthedocs.io/en/stable/install.html.\n"
-    "Defaulting to `{!r}` solver."
+    "Defaulting to `%r` solver."
 )
 _AVAIL_ITER_SOLVERS = {
     "gmres": sp.linalg.gmres,
@@ -393,7 +393,7 @@ def _solve_lin_system(
         global _PETSC_ERROR_MSG_SHOWN
         if not _PETSC_ERROR_MSG_SHOWN:
             _PETSC_ERROR_MSG_SHOWN = True
-            logger.warning(_PETSC_ERROR_MSG.format(_DEFAULT_SOLVER))
+            logger.warning(_PETSC_ERROR_MSG, _DEFAULT_SOLVER)
         solver = _DEFAULT_SOLVER
         use_petsc = False
 
