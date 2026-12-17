@@ -2,6 +2,7 @@ import copy
 import enum
 import logging
 import os
+import warnings
 from collections.abc import Sequence
 from typing import Optional
 
@@ -330,6 +331,24 @@ class TestGPCCA:
         mc.compute_schur(n_components=1, method="krylov")
 
         assert mc.schur_vectors.shape[1] == 2
+
+    def test_stationary_distribution_failure_reason(self, adata_large: AnnData, mocker, caplog):
+        mocker.patch("pygpcca._gpcca.stationary_distribution", side_effect=AttributeError("no attribute `foo`"))
+        # pyGPCCA 1.1.1 only imports `warnings` without `-W` options, which pytest-xdist passes to its workers
+        mocker.patch("pygpcca._gpcca.warnings", warnings, create=True)
+        ck = ConnectivityKernel(adata_large).compute_transition_matrix()
+        mc = cr.estimators.GPCCA(ck).compute_schur(10, method="brandts")
+
+        # pyGPCCA warns only once per decomposition
+        for n_states in [2, 3]:
+            caplog.clear()
+            with caplog.at_level("WARNING", logger="cellrank.estimators.terminal_states._gpcca"):
+                mc.compute_macrostates(n_states=n_states)
+            assert mc.coarse_stationary_distribution is None
+            assert "Reason: no attribute `foo`. " in caplog.text
+
+        with pytest.raises(RuntimeError, match=r"Reason: no attribute `foo`\. "):
+            mc.predict_initial_states()
 
     def test_compute_schur_invalid_method(self, adata_large: AnnData):
         vk = VelocityKernel(adata_large).compute_transition_matrix(softmax_scale=4)
