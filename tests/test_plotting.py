@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 from anndata import AnnData
+from anndata.acc import A
 from matplotlib.testing import setup
 from matplotlib.testing.compare import compare_images
 
@@ -2187,6 +2188,38 @@ class TestLogOdds:
         res = _log_odds_ax(adata, keys=["clusters", adata.var_names[-1]], legend_loc="upper right out")
         assert _has_legend(_first_ax(res).figure)
 
+    @pytest.mark.parametrize("kind", ["gene", "obs", "obs_nan", "time"])
+    def test_log_odds_continuous_key_colors(self, adata_gpcca_fwd, kind: str):
+        adata, _ = adata_gpcca_fwd
+        time_key, probs = "age(days)", Lineage.from_adata(adata)
+        adata.obs[time_key] = adata.obs[time_key].astype(float)
+        key = {"gene": adata.var_names[0], "time": time_key}.get(kind, "value")
+        if kind.startswith("obs"):
+            adata.obs[key] = np.arange(adata.n_obs, dtype=float)
+        if kind == "obs_nan":
+            adata.obs.loc[adata.obs_names[::3], key] = np.nan
+
+        ax = _log_odds_ax(adata, keys=key, cmap="inferno", alpha=None)
+
+        fate1, fate2 = probs["0"].X.squeeze(), probs["1"].X.squeeze()
+        mask = (fate1 != 0) & (fate2 != 0)
+        values = (adata.obs[key].to_numpy() if key in adata.obs else adata[A.X[:, key]])[mask]
+        cmap = plt.get_cmap("inferno").with_extremes(bad="grey")
+        expected = cmap(mcolors.Normalize(np.nanmin(values), np.nanmax(values))(np.ma.masked_invalid(values)))
+        expected = np.c_[np.log(fate1[mask] / fate2[mask] + 1e-12), expected]
+
+        scatter = [c for c in _log_odds_scatter(ax) if len(c.get_offsets())]
+        actual = np.vstack(
+            [
+                np.c_[c.get_offsets()[:, 1], np.broadcast_to(c.get_facecolor(), (len(c.get_offsets()), 4))]
+                for c in scatter
+            ]
+        )
+        np.testing.assert_allclose(
+            actual[np.lexsort(actual.T[::-1])], expected[np.lexsort(expected.T[::-1])], atol=1e-6
+        )
+        assert len(ax.child_axes) == 1  # the colorbar
+
     # --- return contracts ---
     def test_log_odds_return_ax(self, adata_gpcca_fwd):
         adata, _ = adata_gpcca_fwd
@@ -2201,8 +2234,6 @@ class TestLogOdds:
         assert all(isinstance(ax, plt.Axes) for ax in axes)
 
     # --- behaviour coverage: assert the call runs and draws content ---
-    # `cmap` is here, not in introspection: under the default colouring it does not recolour the
-    # log-odds scatter (the points stay on the lineage colourmap), so there is nothing to assert.
     @pytest.mark.parametrize(
         "call",
         [
@@ -2215,7 +2246,6 @@ class TestLogOdds:
             pytest.param(lambda a: _log_odds_ax(a, keys=a.var_names[3:6], layer="Ms"), id="layer"),
             pytest.param(lambda a: _log_odds_ax(a, keys=a.var_names[3:6], layer="X"), id="layer_X"),
             pytest.param(lambda a: _log_odds_ax(a, keys=a.raw.var_names[3:6], use_raw=True), id="use_raw"),
-            pytest.param(lambda a: _log_odds_ax(a, keys=a.var_names[:2], cmap="inferno", seed=43), id="cmap"),
             pytest.param(
                 lambda a: _log_odds_ax(a, keys="clusters", fontsize=25, figsize=(3, 4), seed=1), id="fontsize"
             ),

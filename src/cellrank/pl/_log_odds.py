@@ -1,4 +1,3 @@
-import copy
 import logging
 import pathlib
 from collections.abc import Iterable, Sequence
@@ -12,7 +11,7 @@ from anndata import AnnData
 from anndata.acc import A
 from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
-from matplotlib.colors import Normalize, to_hex
+from matplotlib.colors import Colormap, Normalize
 
 from cellrank._utils import Lineage
 from cellrank._utils._colors import _get_categorical_colors
@@ -122,16 +121,16 @@ def log_odds(
             ax.set_xticks(np.arange(0, n_cats, step))
             ax.set_xticklabels(df[time_key].cat.categories[::step])
 
-    def cont_palette(values: np.ndarray) -> tuple[list[str], ScalarMappable]:
-        cm = copy.copy(plt.get_cmap(cmap))
-        cm.set_bad("grey")
-        sm = ScalarMappable(cmap=cm, norm=Normalize(vmin=np.nanmin(values), vmax=np.nanmax(values)))
-        return [to_hex(v) for v in (sm.to_rgba(values))], sm
+    def set_values(values: np.ndarray) -> ScalarMappable:
+        # own column: `key` can be `time_key`
+        df[value_key] = values[mask].astype(float)
+        norm = Normalize(vmin=df[value_key].min(), vmax=df[value_key].max())
+        return ScalarMappable(cmap=plt.get_cmap(cmap), norm=norm)
 
     def get_data(
         key: str,
         thresh: float | None = None,
-    ) -> tuple[str | None, np.ndarray | None, np.ndarray | None, ScalarMappable]:
+    ) -> tuple[str | None, dict | Colormap | None, np.ndarray | None, ScalarMappable | None]:
         try:
             _, palette = _get_categorical_colors(adata, key)
             df[key] = adata.obs[key].values[mask]
@@ -147,19 +146,15 @@ def log_odds(
             hue, thresh_mask, sm = key, None, None
         except TypeError:
             # not a categorical
-            palette, hue, thresh_mask, sm = (
-                cont_palette(adata.obs[key].values[mask])[0],
-                None,
-                None,
-                None,
-            )
+            sm = set_values(adata.obs[key].values)
+            hue, palette, thresh_mask = value_key, sm.cmap, None
         except KeyError:
             # unable to find data in `adata.obs`, try res
             try:
                 values = adata.raw[A.X[:, key]] if use_raw else adata[A.layers[layer][:, key]]
                 if thresh is None:
-                    palette, sm = cont_palette(values)
-                    hue, thresh_mask = None, None
+                    sm = set_values(values)
+                    hue, palette, thresh_mask = value_key, sm.cmap, None
                 else:
                     thresh_mask = values[mask] > thresh
                     hue, palette, sm = None, None, None
@@ -195,6 +190,7 @@ def log_odds(
             time_key: time,
         }
     )
+    value_key = "_value"
     mask = (fate1 != 0) & (fate2 != 0)
     df = df[mask]
     n_cats = len(df[time_key].cat.categories)
@@ -252,23 +248,19 @@ def log_odds(
         hue, palette, thresh_mask, sm = get_data(key, thresh)
         show_ylabel = i % ncols == 0
 
+        legend = kwargs.get("legend", False if hue is None or sm is not None else "auto")
         if hue is None:
             hue = time_key
-            legend = kwargs.get("legend", False)
-        else:
-            legend = kwargs.get("legend", "auto")
 
         if palette is None:
             palette = "dark:black"
-        elif isinstance(palette, list):
-            n_levels = df[hue].nunique()
-            palette = palette[:n_levels]
 
         ax = sns.stripplot(
             x=time_key,
             y="log_odds",
             data=df if thresh_mask is None else df[~thresh_mask],
             hue=hue,
+            hue_norm=None if sm is None else sm.norm,
             order=order,
             jitter=jitter,
             palette=palette,
@@ -278,8 +270,21 @@ def log_odds(
             legend=legend,
             **kwargs,
         )
+        if sm is not None and df[hue].isna().any():
+            # seaborn drops points without a hue
+            sns.stripplot(
+                x=time_key,
+                y="log_odds",
+                data=df[df[hue].isna()],
+                order=order,
+                jitter=jitter,
+                color="grey",
+                size=size,
+                alpha=alpha,
+                ax=ax,
+                **kwargs,
+            )
         if thresh_mask is not None:
-            thresh_palette = f"dark:{threshold_color}" if isinstance(palette, str) else palette
             sns.stripplot(
                 x=time_key,
                 y="log_odds",
@@ -287,7 +292,7 @@ def log_odds(
                 hue=hue,
                 order=order,
                 jitter=jitter,
-                palette=thresh_palette,
+                palette=f"dark:{threshold_color}",
                 size=size * 2,
                 alpha=0.9,
                 ax=ax,
