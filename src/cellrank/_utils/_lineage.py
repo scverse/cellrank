@@ -546,11 +546,10 @@ class Lineage(np.ndarray, metaclass=LineageMeta):
 
         with np.errstate(divide="ignore", invalid="ignore"):
             if method == PrimingDegree.KL_DIVERGENCE:
-                probs = np.nan_to_num(
-                    np.sum(probs * np.log2(probs / np.mean(early_subset, axis=0)), axis=1),
-                    nan=1.0,
-                    copy=False,
-                )
+                kl = probs * np.log2(probs / np.mean(early_subset, axis=0))
+                # `0 * log(0)` is `0` by convention, e.g., for cells in terminal states
+                kl[probs == 0] = 0.0
+                probs = np.nan_to_num(np.sum(kl, axis=1), nan=1.0, copy=False)
             elif method == PrimingDegree.ENTROPY:
                 probs = st.entropy(probs, axis=1)
                 probs = np.max(probs) - probs
