@@ -135,8 +135,9 @@ workspace.platforms = [ "linux-64" ]
 dependencies.python = "3.12.*"
 pypi-dependencies.cellrank = { path = ".", editable = true, extras = [ "plot" ] }
 feature.krylov.dependencies = { petsc4py = "*", slepc4py = "*", rpy2 = ">=3.3", r-mgcv = "*" }
-# one BLAS thread: conda-forge BLAS otherwise oversubscribes cores; PETSc must not catch xdist workers' SIGPIPE
-feature.krylov.tasks.test = { cmd = "pytest", env = { OMP_NUM_THREADS = "1", MPLBACKEND = "agg", PETSC_OPTIONS = "-no_signal_handler" } }
+# one BLAS thread: conda-forge BLAS otherwise oversubscribes cores; PETSc must not catch xdist workers' SIGPIPE;
+# MPI must not open the RDMA device some Azure CI runners have: `MPI_Init` aborts on it
+feature.krylov.tasks.test = { cmd = "pytest", env = { OMP_NUM_THREADS = "1", MPLBACKEND = "agg", PETSC_OPTIONS = "-no_signal_handler", UCX_TLS = "self,sm,tcp" } }
 environments.krylov = [ "krylov", "test" ]
 
 [tool.uv]
