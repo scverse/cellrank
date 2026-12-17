@@ -90,6 +90,8 @@ class GPCCA(TermStatesEstimator, LinDriversMixin, SchurMixin, EigenMixin):
     %(base_estimator.parameters)s
     """
 
+    _stat_dist_error: str | None = None
+
     def __init__(
         self,
         object: str | bool | np.ndarray | sp.spmatrix | AnnData | KernelExpression,
@@ -237,7 +239,7 @@ class GPCCA(TermStatesEstimator, LinDriversMixin, SchurMixin, EigenMixin):
         _start = _time.perf_counter()
         logger.info("Computing %d macrostates", n_states)
         try:
-            self._gpcca = self._gpcca.optimize(m=n_states)
+            self._optimize(n_states)
         except ValueError as e:
             if "will split complex conjugate eigenvalues" not in str(e):
                 raise
@@ -250,7 +252,7 @@ class GPCCA(TermStatesEstimator, LinDriversMixin, SchurMixin, EigenMixin):
                 n_states,
                 n_states + 1,
             )
-            self._gpcca = self._gpcca.optimize(m=n_states + 1)
+            self._optimize(n_states + 1)
 
         self._set_macrostates(
             memberships=self._gpcca.memberships,
@@ -428,11 +430,8 @@ class GPCCA(TermStatesEstimator, LinDriversMixin, SchurMixin, EigenMixin):
         if stat_dist is None:
             raise RuntimeError(
                 "Unable to predict initial states because no coarse-grained stationary distribution is "
-                "available. It could not be computed because the stationary distribution of the transition "
-                "matrix could not be calculated, which typically happens for very large or (nearly) reducible "
-                "transition matrices where the underlying solver fails to converge. Initial state prediction "
-                "relies on this distribution, so it cannot be done automatically here. Set the initial states "
-                "manually using `.set_initial_states()` instead."
+                f"available. Reason: {self._stat_dist_error or 'unknown'}. "
+                "Set the initial states manually using `.set_initial_states()` instead."
             )
 
         states = list(stat_dist.iloc[np.argsort(stat_dist)][:n_states].index)
@@ -1450,6 +1449,19 @@ class GPCCA(TermStatesEstimator, LinDriversMixin, SchurMixin, EigenMixin):
             time=_start,
         )
 
+    def _optimize(self, n_states: int) -> None:
+        """Compute the macrostates and record why the stationary distribution is missing, if it is."""
+        prefix = "Stationary distribution couldn't be calculated. Reason: "
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            self._gpcca = self._gpcca.optimize(m=n_states)
+        for w in caught:
+            if str(w.message).startswith(prefix):
+                # pyGPCCA caches the failure and warns once per decomposition
+                self._stat_dist_error = str(w.message).removeprefix(prefix).rstrip(".")
+            else:
+                warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+
     @d.dedent
     def _set_macrostates(
         self,
@@ -1559,12 +1571,10 @@ class GPCCA(TermStatesEstimator, LinDriversMixin, SchurMixin, EigenMixin):
             if g.coarse_grained_stationary_probability is None:
                 stat_dist = None
                 logger.warning(
-                    "Unable to compute the coarse-grained stationary distribution because the stationary "
-                    "distribution of the transition matrix could not be calculated. This typically happens "
-                    "for very large or (nearly) reducible transition matrices, where the underlying solver "
-                    "fails to converge. Automatic initial state prediction via `.predict_initial_states()` "
-                    "will not be available; set the initial states manually using `.set_initial_states()` "
-                    "instead"
+                    "Unable to compute the coarse-grained stationary distribution. Reason: %s. "
+                    "Automatic initial state prediction via `.predict_initial_states()` will not be available; "
+                    "set the initial states manually using `.set_initial_states()` instead",
+                    self._stat_dist_error or "unknown",
                 )
             else:
                 stat_dist = pd.Series(g.coarse_grained_stationary_probability, index=names)
