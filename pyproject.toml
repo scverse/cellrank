@@ -154,6 +154,7 @@ lint.select = [
   "D",   # flake8-docstrings
   "E",   # pycodestyle
   "F",   # pyflakes
+  "G",   # flake8-logging-format
   "I",   # isort
   "NPY", # NumPy-specific rules
   "PT",  # flake8-pytest-style

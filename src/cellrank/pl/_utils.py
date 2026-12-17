@@ -411,11 +411,11 @@ def _filter_models(
     if not np.all(modelmask.values):
         failed_models = modelmat.values[~modelmask.values]
         logger.warning(
-            f"Unable to fit `{len(failed_models)}` models." + ""
-            if return_models
-            else "Consider specify `return_models=True` for further inspection."
+            "Unable to fit `%d` models.%s",
+            len(failed_models),
+            "" if return_models else " Consider specifying `return_models=True` for further inspection.",
         )
-        logger.debug("The failed models were:\n`{}`".format("\n".join(f"    {m}" for m in failed_models)))
+        logger.debug("The failed models were:\n`%s`", "\n".join(f"    {m}" for m in failed_models))
 
     # lineages is the max number of lineages
     return models, filtered_models, tuple(filtered_models.keys()), tuple(to_keep.index)
