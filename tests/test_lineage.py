@@ -691,6 +691,17 @@ class TestLineageNormalization:
         np.testing.assert_array_equal(lin.names, ["foo", "bar"])
         np.testing.assert_array_equal(lin.colors, lineage[["foo", "bar"]].colors)
 
+    @pytest.mark.parametrize("mode", ["scale", "dist"])
+    def test_name_prefix_of_selected_key(self, mode: str):
+        rng = np.random.default_rng(0)
+        x = rng.random((10, 3))
+        lineage = Lineage(x / x.sum(1, keepdims=True), names=["1", "2", "10"])
+
+        lin = lineage.reduce("10", "2", mode=mode, dist_measure="equal")
+
+        np.testing.assert_array_equal(lin.names, ["10", "2"])
+        np.testing.assert_allclose(np.sum(lin, axis=1).X, 1.0)
+
     def test_normal_run_combination(self, lineage: Lineage):
         lin = lineage.reduce("foo, bar", "baz")
 
