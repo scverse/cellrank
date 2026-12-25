@@ -705,7 +705,7 @@ class TestLineageNormalization:
     def test_combined_name_selected(self, lineage: Lineage):
         combined = lineage[["foo, bar", "baz", "quux"]]
 
-        lin = combined.reduce("bar, foo", "baz", mode="scale")
+        lin = combined.reduce("bar, foo", "baz", mode="dist", dist_measure="equal")
 
         np.testing.assert_array_equal(lin.names, ["bar, foo", "baz"])
         np.testing.assert_allclose(np.sum(lin, axis=1).X, 1.0)
