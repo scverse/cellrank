@@ -702,6 +702,14 @@ class TestLineageNormalization:
         np.testing.assert_array_equal(lin.names, ["10", "2"])
         np.testing.assert_allclose(np.sum(lin, axis=1).X, 1.0)
 
+    def test_combined_name_selected(self, lineage: Lineage):
+        combined = lineage[["foo, bar", "baz", "quux"]]
+
+        lin = combined.reduce("bar, foo", "baz", mode="scale")
+
+        np.testing.assert_array_equal(lin.names, ["bar, foo", "baz"])
+        np.testing.assert_allclose(np.sum(lin, axis=1).X, 1.0)
+
     def test_normal_run_combination(self, lineage: Lineage):
         lin = lineage.reduce("foo, bar", "baz")
 
