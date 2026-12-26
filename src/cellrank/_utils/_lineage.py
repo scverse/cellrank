@@ -725,7 +725,9 @@ class Lineage(np.ndarray, metaclass=LineageMeta):
             logger.warning("If `mode=%r`, no weights are computed. Returning `None`", mode)
 
         reference = self[:, keys]
-        rest = [k for k in self.names if all(k not in rk for rk in reference.names)]
+        # match whole names: a substring test would treat `'1'` as selected by `'10'`
+        selected = {name for rk in reference.names for name in (rk, *rk.split(", "))}
+        rest = [k for k in self.names if k not in selected]
         if not rest:
             logger.warning(
                 "Unable to perform reduction because all keys have been selected. Returning combined object only"
