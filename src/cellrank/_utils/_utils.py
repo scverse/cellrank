@@ -594,6 +594,8 @@ def _correlation_test_helper(
             extractor=perm_test_extractor,
             **kwargs,
         )(corr, X, Y, seed=seed)
+        # comparisons with `NaN` are always false, which would give undefined correlations a p-value of 0
+        pvals[np.isnan(corr)] = np.nan
 
     else:
         raise NotImplementedError(method)

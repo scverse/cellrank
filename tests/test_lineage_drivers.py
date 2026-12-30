@@ -89,6 +89,22 @@ class TestLineageDrivers:
         np.testing.assert_array_equal(res_a.columns, res_b.columns)
         np.testing.assert_allclose(res_a.values, res_b.values)
 
+    @pytest.mark.parametrize("sparse", [False, True])
+    def test_perm_test_constant_gene(self, g: GPCCA, sparse: bool):
+        g = g.copy(deep=True)
+        X = _to_dense(g.adata.X)
+        X[:, 0] = 0.0
+        g.adata.X = sp.csr_matrix(X) if sparse else X
+        gene = g.adata.var_names[0]
+
+        res = g.compute_lineage_drivers(method="perm_test", n_perms=10, n_jobs=1, seed=0)
+
+        # the correlation is undefined, so the gene must not be reported as significant
+        for name in g.fate_probabilities.names:
+            for stat in ("corr", "pval", "qval"):
+                assert np.isnan(res.loc[gene, f"{name}_{stat}"])
+                assert res[f"{name}_{stat}"].drop(gene).notna().all()
+
     def test_confidence_level(self, g: GPCCA):
         res_narrow = g.compute_lineage_drivers(confidence_level=0.95)
         res_wide = g.compute_lineage_drivers(confidence_level=0.99)
