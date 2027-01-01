@@ -122,7 +122,7 @@ envs.docs.scripts.open = "python -m webbrowser -t docs/_build/html/index.html"
 envs.docs.dependency-groups = [ "docs" ]
 envs.hatch-test.matrix = [
   { deps = [ "stable" ], python = [ "3.12", "3.14" ] },
-  { deps = [ "pre" ], python = [ "3.14" ] }
+  { deps = [ "pre" ], python = [ "3.14" ] },
 ]
 envs.hatch-test.overrides.matrix.deps.env-vars = [ { value = "allow", key = "UV_PRERELEASE", if = [ "pre" ] } ]
 envs.hatch-test.dependency-groups = [ "test" ]
